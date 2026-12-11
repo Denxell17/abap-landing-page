@@ -1,9 +1,55 @@
 (function () {
   'use strict';
 
-  document.documentElement.classList.add('js');
+  const root = document.documentElement;
+  const prefersDark = window.matchMedia('(prefers-color-scheme: dark)');
+  const themeKey = 'abap-landing-theme';
+  let savedTheme;
+  try {
+    savedTheme = window.localStorage.getItem(themeKey);
+  } catch {
+    // Theme switching still works when storage is unavailable.
+  }
+
+  const systemTheme = () => prefersDark.matches ? 'dark' : 'light';
+  root.dataset.theme = ['light', 'dark'].includes(savedTheme) ? savedTheme : systemTheme();
+  root.classList.add('js');
 
   const initialize = () => {
+    const themeToggle = document.querySelector('[data-theme-toggle]');
+    const themeImage = document.querySelector('[data-theme-image]');
+    const screenshot = themeImage?.querySelector('img');
+    const themeColor = document.querySelector('meta[name="theme-color"]');
+
+    const applyTheme = (theme) => {
+      const useDark = theme === 'dark';
+      root.dataset.theme = theme;
+      themeToggle?.setAttribute('aria-pressed', String(useDark));
+      themeColor?.setAttribute('content', useDark ? '#10151e' : '#f8fafc');
+      if (screenshot) {
+        const source = useDark ? screenshot.dataset.darkSrc : screenshot.dataset.lightSrc;
+        themeImage.setAttribute('href', source);
+        screenshot.setAttribute('src', source);
+      }
+    };
+
+    applyTheme(root.dataset.theme);
+    if (themeToggle) {
+      themeToggle.hidden = false;
+      themeToggle.addEventListener('click', () => {
+        savedTheme = root.dataset.theme === 'dark' ? 'light' : 'dark';
+        applyTheme(savedTheme);
+        try {
+          window.localStorage.setItem(themeKey, savedTheme);
+        } catch {
+          // The new theme remains active for the current page.
+        }
+      });
+    }
+    prefersDark.addEventListener('change', () => {
+      if (!['light', 'dark'].includes(savedTheme)) applyTheme(systemTheme());
+    });
+
     const header = document.querySelector('[data-header]');
     const toggle = document.querySelector('[data-nav-toggle]');
     const navigation = document.querySelector('[data-nav]');
@@ -15,7 +61,10 @@
     // Matching section IDs make language links useful with or without JavaScript.
     const updateLanguageLinks = () => {
       document.querySelectorAll('[data-language]').forEach((link) => {
-        const path = link.dataset.language === 'ja' ? '/ja/' : '/';
+        const isJapanese = link.dataset.language === 'ja';
+        const path = window.location.protocol === 'file:'
+          ? (isJapanese === japanese ? './index.html' : isJapanese ? './ja/index.html' : '../index.html')
+          : isJapanese ? '/ja/' : '/';
         link.href = path + window.location.hash;
       });
     };
@@ -41,7 +90,7 @@
     });
 
     document.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape' && !document.querySelector('[data-screenshot-viewer][open]')) {
+      if (event.key === 'Escape' && toggle?.getAttribute('aria-expanded') === 'true' && !document.querySelector('[data-screenshot-viewer][open]')) {
         setMenuOpen(false);
         toggle?.focus();
       }
