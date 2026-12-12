@@ -39,9 +39,35 @@
     if (navigation) navigation.hidden = false;
     question.maxLength = config.maximumQuestionCharacters;
 
-    const setStatus = (message) => {
+    let statusKind = '';
+    const setStatus = (message, kind = '') => {
+      statusKind = kind;
       status.textContent = message;
     };
+
+    const responseMessage = (code) => {
+      if (code === 429) return japanese
+        ? '利用上限に達しました。時間をおいてから再度お試しください。'
+        : 'The public usage limit has been reached. Please try again later.';
+      if (code === 403) return japanese
+        ? 'セキュリティ確認が更新されました。もう一度お試しください。'
+        : 'Security verification was rejected. Please try again after verification refreshes.';
+      if (code === 504) return japanese
+        ? '回答の取得に時間がかかっています。時間をおいてから再度お試しください。'
+        : 'The knowledge request timed out. Please try again later.';
+      return text('unavailable', 'An answer is not available right now. Please try again later.');
+    };
+
+    // The real public service is restricted to the approved origin. Local preview
+    // retains the form layout without consuming inference quota or bypassing Turnstile.
+    if (window.location.protocol === 'file:' || ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname)) {
+      submit.disabled = true;
+      form.addEventListener('submit', (event) => event.preventDefault());
+      setStatus(japanese
+        ? 'ローカルプレビューでは公開アシスタントに接続できません。実際の回答の動作確認は未完了です。'
+        : 'This local preview cannot call the protected public service. End-to-end response verification is pending.');
+      return;
+    }
 
     const revealElement = (element) => {
       element.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -62,12 +88,12 @@
         language: japanese ? 'ja' : 'en',
         callback: (value) => {
           token.value = value;
-          setStatus('');
+          if (statusKind === 'verification') setStatus('');
         },
         'expired-callback': resetChallenge,
         'error-callback': () => {
           token.value = '';
-          setStatus(text('verification', 'Security verification is unavailable. Please try again.'));
+          setStatus(text('verification', 'Security verification is unavailable. Please try again.'), 'verification');
         }
       });
     };
@@ -78,7 +104,7 @@
     challengeScript.async = true;
     challengeScript.defer = true;
     challengeScript.onerror = () => {
-      setStatus(text('verificationLater', 'Security verification is unavailable. Please try again later.'));
+      setStatus(text('verificationLater', 'Security verification is unavailable. Please try again later.'), 'verification');
     };
     document.head.append(challengeScript);
 
@@ -91,7 +117,7 @@
         return;
       }
       if (!token.value) {
-        setStatus(text('challenge', 'Complete the security verification before asking.'));
+        setStatus(text('challenge', 'Complete the security verification before asking.'), 'verification');
         return;
       }
 
@@ -112,8 +138,13 @@
             turnstile_token: token.value
           })
         });
+        if (!response.ok) {
+          setStatus(responseMessage(response.status));
+          revealElement(status);
+          return;
+        }
         const payload = await response.json();
-        if (!response.ok || typeof payload.answer !== 'string' || !Array.isArray(payload.sources)) {
+        if (typeof payload.answer !== 'string' || !Array.isArray(payload.sources)) {
           throw new Error('safe-public-rag-failure');
         }
 

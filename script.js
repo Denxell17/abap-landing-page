@@ -2,53 +2,39 @@
   'use strict';
 
   const root = document.documentElement;
-  const prefersDark = window.matchMedia('(prefers-color-scheme: dark)');
   const themeKey = 'abap-landing-theme';
   let savedTheme;
-  try {
-    savedTheme = window.localStorage.getItem(themeKey);
-  } catch {
-    // Theme switching still works when storage is unavailable.
-  }
-
-  const systemTheme = () => prefersDark.matches ? 'dark' : 'light';
-  root.dataset.theme = ['light', 'dark'].includes(savedTheme) ? savedTheme : systemTheme();
+  try { savedTheme = window.localStorage.getItem(themeKey); } catch {}
+  root.dataset.theme = savedTheme === 'light' ? 'light' : 'dark';
   root.classList.add('js');
 
   const initialize = () => {
     const themeToggle = document.querySelector('[data-theme-toggle]');
-    const themeImage = document.querySelector('[data-theme-image]');
-    const screenshot = themeImage?.querySelector('img');
+    const heroImage = document.querySelector('.hero-product img');
+    const heroLink = heroImage?.closest('a');
     const themeColor = document.querySelector('meta[name="theme-color"]');
-
     const applyTheme = (theme) => {
-      const useDark = theme === 'dark';
+      const dark = theme === 'dark';
       root.dataset.theme = theme;
-      themeToggle?.setAttribute('aria-pressed', String(useDark));
-      themeColor?.setAttribute('content', useDark ? '#10151e' : '#f8fafc');
-      if (screenshot) {
-        const source = useDark ? screenshot.dataset.darkSrc : screenshot.dataset.lightSrc;
-        themeImage.setAttribute('href', source);
-        screenshot.setAttribute('src', source);
+      themeToggle?.setAttribute('aria-pressed', String(dark));
+      themeColor?.setAttribute('content', dark ? '#0b1116' : '#f8fafc');
+      if (heroImage && heroLink) {
+        const source = dark ? heroImage.dataset.darkSrc : heroImage.dataset.lightSrc;
+        heroImage.setAttribute('src', source);
+        heroImage.width = dark ? 1439 : 1440;
+        heroImage.height = dark ? 1127 : 1250;
+        heroLink.setAttribute('href', source);
       }
     };
-
     applyTheme(root.dataset.theme);
     if (themeToggle) {
       themeToggle.hidden = false;
       themeToggle.addEventListener('click', () => {
-        savedTheme = root.dataset.theme === 'dark' ? 'light' : 'dark';
-        applyTheme(savedTheme);
-        try {
-          window.localStorage.setItem(themeKey, savedTheme);
-        } catch {
-          // The new theme remains active for the current page.
-        }
+        const theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
+        applyTheme(theme);
+        try { window.localStorage.setItem(themeKey, theme); } catch {}
       });
     }
-    prefersDark.addEventListener('change', () => {
-      if (!['light', 'dark'].includes(savedTheme)) applyTheme(systemTheme());
-    });
 
     const header = document.querySelector('[data-header]');
     const toggle = document.querySelector('[data-nav-toggle]');
@@ -61,10 +47,10 @@
     // Matching section IDs make language links useful with or without JavaScript.
     const updateLanguageLinks = () => {
       document.querySelectorAll('[data-language]').forEach((link) => {
-        const isJapanese = link.dataset.language === 'ja';
+        const targetJapanese = link.dataset.language === 'ja';
         const path = window.location.protocol === 'file:'
-          ? (isJapanese === japanese ? './index.html' : isJapanese ? './ja/index.html' : '../index.html')
-          : isJapanese ? '/ja/' : '/';
+          ? (targetJapanese === japanese ? './index.html' : targetJapanese ? './ja/index.html' : '../index.html')
+          : targetJapanese ? '/ja/' : '/';
         link.href = path + window.location.hash;
       });
     };
@@ -90,7 +76,7 @@
     });
 
     document.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape' && toggle?.getAttribute('aria-expanded') === 'true' && !document.querySelector('[data-screenshot-viewer][open]')) {
+      if (event.key === 'Escape' && !document.querySelector('[data-screenshot-viewer][open]')) {
         setMenuOpen(false);
         toggle?.focus();
       }
